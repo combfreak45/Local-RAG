@@ -4,10 +4,10 @@ This project is a **Local Retrieval-Augmented Generation (RAG) system** built in
 
 ## How It Works
 
-1. **Document Loading**: Reads your PDF file and breaks the text down into small semantic chunks.
+1. **Document Loading**: Reads all PDF files dropped in the `my_knowledge` directory and breaks the text down into small semantic chunks.
 2. **Embedding & Storage**: Converts those chunks into numerical embeddings (using a local embedding model) and stores them in a local ChromaDB database (`./chroma_db`).
 3. **Retrieval**: When you ask a question, it finds the most relevant paragraphs from the ChromaDB database using vector similarity search.
-4. **Generation**: The context is fed to a local LLM via Ollama which generates an accurate answer referencing specific pages in the documentation.
+4. **Generation**: The context is fed to a local LLM via Ollama which generates an accurate answer citing specific files and pages in the documentation.
 
 ---
 
@@ -40,10 +40,10 @@ ollama pull qwen3.5
 *(Note: If those exact model tags are unavailable in Ollama, you can change the `EMBED_MODEL` and `CHAT_MODEL` at the top of `local_rag.py` to models you already have downloaded, like `mxbai-embed-large` for embeddings or `llama3` for chat).*
 
 ### 4. Provide Your Knowledge Base
-By default, the script looks for a PDF file at `my_knowledge/Mobile-UI_Testing.pdf`. 
+By default, the script scans a folder named `my_knowledge`. 
 
 1. Create a folder named `my_knowledge` in the root directory.
-2. Place a PDF inside it and make sure the `KNOWLEDGE_FILE` variable in `local_rag.py` points to its correct path.
+2. Place any number of PDF files inside it. The script will automatically load and index all of them!
 
 ### 5. Run the Application
 Start the Local RAG application by running:
@@ -52,6 +52,6 @@ Start the Local RAG application by running:
 python local_rag.py
 ```
 
-- When run for the **first time**, it will parse the PDF and create the embeddings in the `./chroma_db` folder (this may take a moment depending on the size of the PDF).
+- When run for the **first time**, it will parse all PDFs and create the embeddings in the `./chroma_db` folder (this may take a moment depending on the size and number of PDFs).
 - On **subsequent runs**, it will skip indexing and load the database almost instantly.
 - Type your questions inside the interactive prompt, or type `exit`/`quit` to stop.

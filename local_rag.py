@@ -1,66 +1,76 @@
 import ollama
 import chromadb
-from langchain_community.document_loaders import PyPDFLoader
+import os
+from langchain_community.document_loaders import DirectoryLoader, PyPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
 # 1. Configuration
-KNOWLEDGE_FILE = "my_knowledge/Mobile-UI_Testing.pdf" 
+KNOWLEDGE_DIR = "./my_knowledge"  # The folder where you drop your PDFs
 EMBED_MODEL = "qwen3-embedding"
 CHAT_MODEL = "qwen3.5"
 
-# 2. Load and Chunk (This happens once)
-print("--- Loading Document ---")
-loader = PyPDFLoader(KNOWLEDGE_FILE)
+# 2. Load ALL PDFs in the folder
+print(f"--- Scanning folder: {KNOWLEDGE_DIR} ---")
+# glob="./*.pdf" tells it to only look for PDF files
+loader = DirectoryLoader(KNOWLEDGE_DIR, glob="./*.pdf", loader_cls=PyPDFLoader)
 data = loader.load()
+
+if not data:
+    print("No PDFs found! Add some files to your 'my_knowledge' folder.")
+    exit()
+
+# 3. Split into chunks
 text_splitter = RecursiveCharacterTextSplitter(chunk_size=800, chunk_overlap=80)
 chunks = text_splitter.split_documents(data)
 
-# 3. Setup Local Vector DB (Persistent)
-# This saves the 'vault' to a folder so it's ready next time
+# 4. Setup Local Vector DB (Persistent)
 client = chromadb.PersistentClient(path="./chroma_db")
-collection = client.get_or_create_collection(name="local_qwen_rag")
+collection = client.get_or_create_collection(name="multi_file_rag")
 
-# 4. Ingestion (Only if the vault is empty)
+# 5. Ingestion (Only new chunks)
 if collection.count() == 0:
-    print(f"--- Indexing {len(chunks)} chunks using {EMBED_MODEL} ---")
+    print(f"--- Indexing {len(chunks)} chunks from {len(set(d.metadata['source'] for d in data))} files ---")
     for i, chunk in enumerate(chunks):
         response = ollama.embeddings(model=EMBED_MODEL, prompt=chunk.page_content)
+        
+        # We now save 'source' (filename) and 'page' in metadata
         collection.add(
             ids=[str(i)],
             embeddings=[response["embedding"]],
             documents=[chunk.page_content],
-            metadatas=[{"page": chunk.metadata.get("page", "N/A")}]
+            metadatas=[{
+                "source": os.path.basename(chunk.metadata.get("source", "Unknown")), 
+                "page": chunk.metadata.get("page", "N/A")
+            }]
         )
 else:
-    print(f"--- Using existing index ({collection.count()} chunks) ---")
+    print(f"--- Using existing index with {collection.count()} chunks ---")
 
-# 5. The Chat Loop
+# 6. The Chat Loop
 print("\n" + "="*30)
-print("LOCAL RAG CHAT ACTIVE")
-print("Type 'exit' or 'quit' to stop.")
+print("MULTI-FILE RAG CHAT ACTIVE")
+print("I have read all PDFs in your folder.")
 print("="*30)
 
 while True:
     query = input("\n[You]: ")
-    
-    if query.lower() in ['exit', 'quit', 'q']:
-        print("Goodbye!")
-        break
+    if query.lower() in ['exit', 'quit', 'q']: break
 
     # Retrieval
     query_embed = ollama.embeddings(model=EMBED_MODEL, prompt=query)["embedding"]
-    results = collection.query(query_embeddings=[query_embed], n_results=2)
+    results = collection.query(query_embeddings=[query_embed], n_results=3) # Increased results for multi-file
     
     context = "\n\n".join(results['documents'][0])
-    pages = [str(m['page']) for m in results['metadatas'][0]]
+    
+    # Extract source and page info for the citations
+    sources = [f"{m['source']} (Pg. {m['page']})" for m in results['metadatas'][0]]
+    unique_sources = list(set(sources)) # Remove duplicates
 
     # Generation
-    print("\n[Qwen 3.5]: ", end="", flush=True)
-    
-    # We use 'stream=True' to make it feel like ChatGPT typing
+    print(f"\n[Qwen 3.5]: ", end="", flush=True)
     response_stream = ollama.generate(
         model=CHAT_MODEL,
-        prompt=f"Context: {context}\n\nQuestion: {query}\n\nAnswer using only the context. Reference Page(s): {', '.join(pages)}",
+        prompt=f"Context: {context}\n\nQuestion: {query}\n\nAnswer using the context. Cite your sources using the filenames provided. Sources: {', '.join(unique_sources)}",
         stream=True 
     )
 

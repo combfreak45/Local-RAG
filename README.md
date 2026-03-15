@@ -1,0 +1,57 @@
+# Local RAG System
+
+This project is a **Local Retrieval-Augmented Generation (RAG) system** built in Python. It allows you to chat with your local documents (e.g., PDFs) securely and privately on your own machine. The application uses [Ollama](https://ollama.com/) to run local language models and [ChromaDB](https://www.trychroma.com/) as a persistent vector database to store document embeddings.
+
+## How It Works
+
+1. **Document Loading**: Reads your PDF file and breaks the text down into small semantic chunks.
+2. **Embedding & Storage**: Converts those chunks into numerical embeddings (using a local embedding model) and stores them in a local ChromaDB database (`./chroma_db`).
+3. **Retrieval**: When you ask a question, it finds the most relevant paragraphs from the ChromaDB database using vector similarity search.
+4. **Generation**: The context is fed to a local LLM via Ollama which generates an accurate answer referencing specific pages in the documentation.
+
+---
+
+## Setup Instructions
+
+### 1. Prerequisites
+- **Python 3.8+** installed on your system.
+- **Ollama** installed on your system. Download and install it from [ollama.com](https://ollama.com/download).
+
+### 2. Install Python Dependencies
+Create a virtual environment (optional but recommended) and install the necessary Python packages:
+
+```bash
+# Optional: Create and activate a virtual environment
+python -m venv .venv
+source .venv/bin/activate  # On Windows use: .venv\Scripts\activate
+
+# Install the required libraries
+pip install ollama chromadb langchain-community langchain-text-splitters pypdf
+```
+
+### 3. Setup Local LLM Models
+Ensure Ollama is running in the background. Then, pull the required models specified in the script down to your local machine:
+
+```bash
+ollama pull qwen3-embedding
+ollama pull qwen3.5
+```
+
+*(Note: If those exact model tags are unavailable in Ollama, you can change the `EMBED_MODEL` and `CHAT_MODEL` at the top of `local_rag.py` to models you already have downloaded, like `mxbai-embed-large` for embeddings or `llama3` for chat).*
+
+### 4. Provide Your Knowledge Base
+By default, the script looks for a PDF file at `my_knowledge/Mobile-UI_Testing.pdf`. 
+
+1. Create a folder named `my_knowledge` in the root directory.
+2. Place a PDF inside it and make sure the `KNOWLEDGE_FILE` variable in `local_rag.py` points to its correct path.
+
+### 5. Run the Application
+Start the Local RAG application by running:
+
+```bash
+python local_rag.py
+```
+
+- When run for the **first time**, it will parse the PDF and create the embeddings in the `./chroma_db` folder (this may take a moment depending on the size of the PDF).
+- On **subsequent runs**, it will skip indexing and load the database almost instantly.
+- Type your questions inside the interactive prompt, or type `exit`/`quit` to stop.
